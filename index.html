@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hair · 染髮紀錄</title>
+<meta name="description" content="登記染髮日期，計算間隔，預測下次染髮時間。離線可用，資料只存在你的手機。">
+<meta name="theme-color" content="#f7f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hair">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{
+    --bg:#f7f3ee; --card:#fffdfa; --text:#2b2118; --muted:#8a7a6a;
+    --line:#eadfd2; --accent:#9a5b3c; --accent-soft:#f1e2d4; --danger:#b3261e;
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#171412; --card:#221d19; --text:#f3e9de; --muted:#a99583;
+      --line:#3a3028; --accent:#e0a173; --accent-soft:#3a2a1e; }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;
+    padding:calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+  }
+  main{max-width:520px; margin:0 auto}
+  header{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 18px}
+  h1{font-size:30px; margin:0; letter-spacing:.5px}
+  h1 span{color:var(--accent)}
+  .offline{font-size:12px; color:var(--muted)}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px; margin-bottom:14px}
+  .label{font-size:13px; color:var(--muted); margin-bottom:6px}
+  .next-date{font-size:34px; font-weight:700; line-height:1.15}
+  .next-sub{margin-top:8px; font-size:15px; color:var(--accent); font-weight:600}
+  .basis{margin-top:6px; font-size:13px; color:var(--muted); line-height:1.5}
+  .stats{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-bottom:14px}
+  .stat{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 10px; text-align:center}
+  .stat b{display:block; font-size:19px; margin-top:2px}
+  .stat span{font-size:12px; color:var(--muted)}
+  h2{font-size:16px; margin:0 0 14px}
+  label{font-size:13px; color:var(--muted); display:block; margin:0 0 6px}
+  input{
+    width:100%; font:inherit; font-size:17px; color:var(--text);
+    background:var(--bg); border:1px solid var(--line); border-radius:12px;
+    padding:12px; margin-bottom:12px; appearance:none; -webkit-appearance:none;
+  }
+  input:focus{outline:2px solid var(--accent); outline-offset:1px}
+  button{font:inherit; cursor:pointer; border:0; border-radius:12px}
+  .primary{width:100%; padding:14px; font-size:17px; font-weight:700; background:var(--accent); color:#fff}
+  @media (prefers-color-scheme: dark){ .primary{color:#241407} }
+  .primary:active{opacity:.85}
+  .row{display:flex; gap:10px}
+  .row > div{flex:1}
+  .record{display:flex; align-items:center; gap:12px; padding:13px 2px; border-top:1px solid var(--line)}
+  .record:first-of-type{border-top:0; padding-top:2px}
+  .record .info{flex:1; min-width:0}
+  .record .date{font-weight:650; font-size:16px}
+  .record .meta{font-size:13px; color:var(--muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .gap{font-size:12px; font-weight:650; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:4px 9px; white-space:nowrap}
+  .del{background:none; color:var(--muted); font-size:18px; padding:6px 4px}
+  .empty{color:var(--muted); font-size:15px; line-height:1.6; padding:4px 0 2px}
+  .hint{font-size:13px; color:var(--muted); line-height:1.6}
+  .hint button{background:none; color:var(--accent); font-weight:650; padding:0; font-size:13px}
+  footer{display:flex; justify-content:center; gap:22px; margin-top:6px}
+  footer button{background:none; color:var(--muted); font-size:13px; padding:8px 2px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hair<span>.</span></h1>
+    <div class="offline" id="netStatus"></div>
+  </header>
+
+  <section class="card" aria-label="下次染髮預測">
+    <div class="label">下次染髮預測</div>
+    <div class="next-date" id="nextDate">—</div>
+    <div class="next-sub" id="nextSub">先登記一次染髮日期</div>
+    <div class="basis" id="basis"></div>
+  </section>
+
+  <section class="stats" aria-label="統計">
+    <div class="stat"><span>上次染髮</span><b id="statLast">—</b></div>
+    <div class="stat"><span>距今</span><b id="statSince">—</b></div>
+    <div class="stat"><span>平均間隔</span><b id="statAvg">—</b></div>
+  </section>
+
+  <section class="card">
+    <h2>登記染髮</h2>
+    <div class="row">
+      <div>
+        <label for="dateInput">日期</label>
+        <input type="date" id="dateInput">
+      </div>
+      <div>
+        <label for="noteInput">備註（可留空）</label>
+        <input type="text" id="noteInput" placeholder="例如：霧棕色" maxlength="40">
+      </div>
+    </div>
+    <button class="primary" id="addBtn">新增紀錄</button>
+  </section>
+
+  <section class="card">
+    <h2>紀錄</h2>
+    <div id="records"></div>
+  </section>
+
+  <section class="card" id="installHint" hidden>
+    <div class="hint">
+      想放在 iPhone 主畫面：在 Safari 點「分享」→「加入主畫面」。
+      之後從主畫面打開，離線也能用，紀錄只存在這支手機裡。
+      <button id="dismissHint">知道了</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>設定</h2>
+    <label for="intervalInput">還沒有足夠紀錄時，預計幾天染一次</label>
+    <input type="number" id="intervalInput" min="7" max="365" step="1" inputmode="numeric">
+    <div class="hint">有兩次以上紀錄後，會改用你最近幾次的平均間隔來預測。</div>
+  </section>
+
+  <footer>
+    <button id="exportBtn">匯出備份</button>
+    <button id="importBtn">匯入備份</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </footer>
+</main>
+
+<script>
+"use strict";
+const RECORDS_KEY = "hair-dye-records-v1";
+const SETTINGS_KEY = "hair-dye-settings-v1";
+const $ = id => document.getElementById(id);
+
+function loadRecords(){
+  try{
+    const data = JSON.parse(localStorage.getItem(RECORDS_KEY) || "[]");
+    if(!Array.isArray(data)) return [];
+    return data.filter(r => r && /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+               .sort((a,b) => a.date < b.date ? -1 : 1);
+  }catch{ return []; }
+}
+function saveRecords(r){ localStorage.setItem(RECORDS_KEY, JSON.stringify(r)); }
+function loadSettings(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    return { interval: Math.min(365, Math.max(7, parseInt(s.interval) || 42)) };
+  }catch{ return { interval: 42 }; }
+}
+function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+
+function parseDate(str){ const [y,m,d] = str.split("-").map(Number); return new Date(y, m-1, d, 12); }
+function toKey(date){
+  const p = n => String(n).padStart(2,"0");
+  return date.getFullYear() + "-" + p(date.getMonth()+1) + "-" + p(date.getDate());
+}
+function todayKey(){ return toKey(new Date()); }
+function diffDays(a, b){ return Math.round((parseDate(b) - parseDate(a)) / 86400000); }
+function addDays(key, days){ const d = parseDate(key); d.setDate(d.getDate() + days); return toKey(d); }
+function fmt(key){
+  const d = parseDate(key);
+  const week = "日一二三四五六"[d.getDay()];
+  return d.getFullYear() + "/" + (d.getMonth()+1) + "/" + d.getDate() + "（週" + week + "）";
+}
+function fmtShort(key){ const d = parseDate(key); return (d.getMonth()+1) + "/" + d.getDate(); }
+
+let records = loadRecords();
+let settings = loadSettings();
+
+function intervals(){
+  const out = [];
+  for(let i = 1; i < records.length; i++) out.push(diffDays(records[i-1].date, records[i].date));
+  return out;
+}
+
+function render(){
+  const gaps = intervals();
+  const recent = gaps.slice(-5);
+  const avg = recent.length ? Math.round(recent.reduce((a,b)=>a+b,0) / recent.length) : null;
+  const last = records.length ? records[records.length-1] : null;
+
+  $("statLast").textContent = last ? fmtShort(last.date) : "—";
+  $("statSince").textContent = last ? diffDays(last.date, todayKey()) + " 天" : "—";
+  $("statAvg").textContent = avg ? avg + " 天" : "—";
+  $("intervalInput").value = settings.interval;
+
+  if(!last){
+    $("nextDate").textContent = "—";
+    $("nextSub").textContent = "先登記一次染髮日期";
+    $("basis").textContent = "";
+  }else{
+    const step = avg || settings.interval;
+    const next = addDays(last.date, step);
+    const remain = diffDays(todayKey(), next);
+    $("nextDate").textContent = fmt(next);
+    $("nextSub").textContent =
+      remain > 0 ? "還有 " + remain + " 天" :
+      remain === 0 ? "就是今天" :
+      "已超過 " + Math.abs(remain) + " 天";
+    $("basis").textContent = avg
+      ? "依最近 " + recent.length + " 次間隔的平均 " + avg + " 天推算（上次 " + fmt(last.date) + "）。"
+      : "依你設定的 " + settings.interval + " 天推算（上次 " + fmt(last.date) + "）。再登記一次，就會改用你的實際間隔。";
+  }
+
+  const box = $("records");
+  box.innerHTML = "";
+  if(!records.length){
+    box.innerHTML = '<div class="empty">還沒有紀錄。染完頭髮後，把日期登記在上面就好。</div>';
+    return;
+  }
+  [...records].reverse().forEach((r, revIdx) => {
+    const idx = records.length - 1 - revIdx;
+    const row = document.createElement("div");
+    row.className = "record";
+    const info = document.createElement("div");
+    info.className = "info";
+    const date = document.createElement("div");
+    date.className = "date";
+    date.textContent = fmt(r.date);
+    info.appendChild(date);
+    if(r.note){
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = r.note;
+      info.appendChild(meta);
+    }
+    row.appendChild(info);
+    if(idx > 0){
+      const gap = document.createElement("div");
+      gap.className = "gap";
+      gap.textContent = "間隔 " + diffDays(records[idx-1].date, r.date) + " 天";
+      row.appendChild(gap);
+    }
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "✕";
+    del.setAttribute("aria-label", "刪除 " + fmt(r.date) + " 的紀錄");
+    del.onclick = () => {
+      if(confirm("刪除 " + fmt(r.date) + " 這筆紀錄？")){
+        records.splice(idx, 1);
+        saveRecords(records);
+        render();
+      }
+    };
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+
+$("dateInput").value = todayKey();
+$("dateInput").max = todayKey();
+
+$("addBtn").onclick = () => {
+  const date = $("dateInput").value;
+  const note = $("noteInput").value.trim();
+  if(!date){ alert("請先選日期"); return; }
+  if(date > todayKey()){ alert("日期不能是未來"); return; }
+  if(records.some(r => r.date === date)){ alert("這一天已經登記過了"); return; }
+  records.push({ date, note });
+  records.sort((a,b) => a.date < b.date ? -1 : 1);
+  saveRecords(records);
+  $("noteInput").value = "";
+  $("dateInput").value = todayKey();
+  render();
+};
+
+$("intervalInput").onchange = () => {
+  const v = parseInt($("intervalInput").value);
+  if(v >= 7 && v <= 365){ settings.interval = v; saveSettings(settings); }
+  render();
+};
+
+$("exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify({ records, settings }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "hair-backup.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data) ? data : data.records;
+    if(!Array.isArray(list)) throw new Error("bad format");
+    const clean = list.filter(r => r && /^\d{4}-\d{2}-\d{2}$/.test(r.date))
+                      .map(r => ({ date: r.date, note: String(r.note || "").slice(0,40) }));
+    const merged = new Map(records.map(r => [r.date, r]));
+    clean.forEach(r => merged.set(r.date, r));
+    records = [...merged.values()].sort((a,b) => a.date < b.date ? -1 : 1);
+    saveRecords(records);
+    render();
+    alert("匯入完成");
+  }catch{ alert("這個檔案讀不出來，請確認是 Hair 的備份檔"); }
+  e.target.value = "";
+};
+
+function netStatus(){ $("netStatus").textContent = navigator.onLine ? "" : "離線使用中"; }
+addEventListener("online", netStatus);
+addEventListener("offline", netStatus);
+netStatus();
+
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if(!standalone && /iPhone|iPad/.test(navigator.userAgent) && !localStorage.getItem("hair-hint-dismissed")){
+  $("installHint").hidden = false;
+}
+$("dismissHint").onclick = () => {
+  localStorage.setItem("hair-hint-dismissed", "1");
+  $("installHint").hidden = true;
+};
+
+render();
+
+if("serviceWorker" in navigator){
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
