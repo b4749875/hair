@@ -1,4 +1,4 @@
-const CACHE = "hair-v2";
+const CACHE = "hair-v4";
 const ASSETS = [
   "./",
   "./index.html",
